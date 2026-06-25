@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#553620" />
+<title>Poedel Speurder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #FBF6EE; }
+  body { font-family: 'Hanken Grotesk', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  .grid { display: grid; }
+  .flex { display: flex; }
+  .flex-wrap { flex-wrap: wrap; }
+  .items-center { align-items: center; }
+  .items-start { align-items: flex-start; }
+  .justify-between { justify-content: space-between; }
+  .gap-2 { gap: 8px; } .gap-3 { gap: 12px; } .gap-4 { gap: 16px; }
+  .mt-3 { margin-top: 12px; } .mt-4 { margin-top: 16px; } .mt-5 { margin-top: 20px; }
+  .mb-1 { margin-bottom: 4px; } .mb-4 { margin-bottom: 16px; } .mb-6 { margin-bottom: 24px; }
+  .mx-auto { margin-left: auto; margin-right: auto; }
+  a.platform:hover { transform: translateY(-2px); }
+  a.platform { transition: transform .12s ease; }
+  button:active { transform: scale(0.98); }
+  input:focus, textarea:focus, select:focus { border-color: #C2853B !important; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect } = React;
+
+const C = {
+  paper: "#FBF6EE", surface: "#F2E7D5", card: "#FFFFFF",
+  cacao: "#553620", cacaoSoft: "#7A5234", caramel: "#C2853B", caramelSoft: "#E7C795",
+  ink: "#352A22", inkSoft: "#847464",
+  green: "#4A7C59", greenBg: "#E7F0E8",
+  amber: "#B97E22", amberBg: "#F6ECD7",
+  red: "#AF514A", redBg: "#F5E1DF", line: "#E8DCC8",
+};
+const FONT_BODY = "'Hanken Grotesk', system-ui, sans-serif";
+const FONT_DISPLAY = "'Fraunces', Georgia, serif";
+
+const term2 = (t) => encodeURIComponent(t);
+const PLATFORMS = [
+  { id: "marktplaats", naam: "Marktplaats", omschrijving: "Het grootste aanbod. Let hier extra goed op de beoordelingen van de verkoper.", url: (t) => `https://www.marktplaats.nl/q/${term2(t)}/` },
+  { id: "speurders", naam: "Speurders.nl", omschrijving: "Tweede grote markt voor dieren en pups.", url: (t) => `https://www.google.com/search?q=${term2(t + " te koop site:speurders.nl")}` },
+  { id: "puppyplaats", naam: "Puppyplaats.nl", omschrijving: "Speciaal voor pups, vaak van fokkers.", url: (t) => `https://www.google.com/search?q=${term2(t + " site:puppyplaats.nl")}` },
+  { id: "puppyland", naam: "Puppyland", omschrijving: "Aanbod van pups van diverse rassen.", url: (t) => `https://www.google.com/search?q=${term2(t + " site:puppyland.nl")}` },
+  { id: "pups", naam: "Pups.nl & Puppy.nl", omschrijving: "Verzamelsites met aanbod uit heel Nederland.", url: (t) => `https://www.google.com/search?q=${term2(t + " (site:pups.nl OR site:puppy.nl)")}` },
+  { id: "poedelclub", naam: "Nederlandse Poedelclub", betrouwbaar: true, omschrijving: "Erkende fokkers via de rasvereniging. Het meest betrouwbare startpunt.", url: () => `https://www.google.com/search?q=${term2("toy poedel pup fokker nederlandse poedelclub")}` },
+  { id: "raad", naam: "Raad van Beheer", betrouwbaar: true, omschrijving: "Officiële info en fokkers met stamboom (NHSB).", url: () => `https://www.houdenvanhonden.nl/een-hond-in-huis/een-pup-of-volwassen-hond/een-pup-kopen/` },
+  { id: "google", naam: "Heel het internet", omschrijving: "Brede zoekopdracht via Google over alle sites.", url: (t) => `https://www.google.com/search?q=${term2(t + " pup te koop")}` },
+];
+
+const GROEN = [
+  { id: "bezoek", label: "Je mag de pup én de moederhond thuis bezoeken", pts: 20 },
+  { id: "recensies", label: "Verkoper heeft goede recensies / referenties", pts: 15 },
+  { id: "papieren", label: "Stamboom of duidelijke afstamming (NHSB)", pts: 12 },
+  { id: "chip", label: "Pup is gechipt én geregistreerd", pts: 12 },
+  { id: "enting", label: "Entingen + dierenpaspoort aanwezig", pts: 12 },
+  { id: "leeftijd", label: "Pup gaat pas vanaf 8 weken mee", pts: 10 },
+  { id: "prijs", label: "Realistische prijs (niet verdacht goedkoop)", pts: 9 },
+];
+const ROOD = [
+  { id: "verzend", label: "Alleen verzenden/brengen, bezoek kan niet", pts: 25 },
+  { id: "aanbetaling", label: "Aanbetaling / Tikkie gevraagd vóór bezichtiging", pts: 25 },
+  { id: "rassen", label: "Veel verschillende rassen tegelijk te koop", pts: 15 },
+  { id: "geenpapieren", label: "Geen papieren, chip of entingen", pts: 15 },
+  { id: "haast", label: "Verkoper pusht om snel te beslissen", pts: 10 },
+  { id: "locatie", label: "Vage of buitenlandse locatie", pts: 10 },
+];
+const STATUSSEN = ["Interessant", "Contact gehad", "Bezichtigd", "Afgewezen"];
+
+function berekenScore(green, red) {
+  let s = 50;
+  GROEN.forEach((g) => { if (green.includes(g.id)) s += g.pts; });
+  ROOD.forEach((r) => { if (red.includes(r.id)) s -= r.pts; });
+  return Math.max(0, Math.min(100, s));
+}
+function scoreLabel(s) {
+  if (s >= 70) return { t: "Betrouwbaar", c: C.green, bg: C.greenBg };
+  if (s >= 40) return { t: "Wees voorzichtig", c: C.amber, bg: C.amberBg };
+  return { t: "Pas op", c: C.red, bg: C.redBg };
+}
+
+const STORAGE_KEY = "poedel:listings:v1";
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+function loadListings() {
+  try { const r = localStorage.getItem(STORAGE_KEY); return r ? JSON.parse(r) : []; }
+  catch (e) { return []; }
+}
+
+function App() {
+  const [tab, setTab] = useState("lijst");
+  const [listings, setListings] = useState(() => loadListings());
+  const [zoekterm, setZoekterm] = useState("toy poedel bruin");
+  const [editing, setEditing] = useState(null);
+  const [showForm, setShowForm] = useState(false);
+
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(listings)); } catch (e) {}
+  }, [listings]);
+
+  const opslaanItem = (item) => {
+    setListings((prev) => {
+      const exists = prev.some((p) => p.id === item.id);
+      return exists ? prev.map((p) => (p.id === item.id ? item : p)) : [item, ...prev];
+    });
+    setShowForm(false); setEditing(null);
+  };
+  const verwijderItem = (id) => setListings((prev) => prev.filter((p) => p.id !== id));
+  const wijzigStatus = (id, status) => setListings((prev) => prev.map((p) => (p.id === id ? { ...p, status } : p)));
+  const gesorteerd = [...listings].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+
+  return (
+    <div style={{ background: C.paper, color: C.ink, fontFamily: FONT_BODY, minHeight: "100vh" }}>
+      <div className="mx-auto" style={{ maxWidth: 880, padding: "20px 16px 64px" }}>
+        <Header tab={tab} setTab={setTab} aantal={listings.length} />
+        {tab === "zoeken" && <ZoekenView zoekterm={zoekterm} setZoekterm={setZoekterm} />}
+        {tab === "lijst" && (
+          <LijstView items={gesorteerd}
+            onAdd={() => { setEditing(null); setShowForm(true); }}
+            onEdit={(it) => { setEditing(it); setShowForm(true); }}
+            onDelete={verwijderItem} onStatus={wijzigStatus}
+            naarZoeken={() => setTab("zoeken")} />
+        )}
+        {tab === "tips" && <TipsView />}
+      </div>
+      {showForm && <ItemForm initial={editing} onSave={opslaanItem} onClose={() => { setShowForm(false); setEditing(null); }} />}
+    </div>
+  );
+}
+
+function Header({ tab, setTab, aantal }) {
+  const tabs = [
+    { id: "lijst", label: "Mijn lijst" },
+    { id: "zoeken", label: "Zoeken" },
+    { id: "tips", label: "Tips" },
+  ];
+  return (
+    <header className="mb-6">
+      <div className="flex items-center gap-3 mb-1">
+        <PoedelMark />
+        <div>
+          <h1 style={{ fontFamily: FONT_DISPLAY, fontWeight: 600, fontSize: 30, lineHeight: 1.05, color: C.cacao, letterSpacing: "-0.01em", margin: 0 }}>Poedel Speurder</h1>
+          <p style={{ color: C.inkSoft, fontSize: 14, marginTop: 2, marginBottom: 0 }}>Op zoek naar een bruine toy poedel pup in Nederland</p>
+        </div>
+      </div>
+      <nav className="flex gap-2 mt-4" style={{ borderBottom: `1px solid ${C.line}` }}>
+        {tabs.map((t) => {
+          const active = tab === t.id;
+          return (
+            <button key={t.id} onClick={() => setTab(t.id)}
+              style={{ fontFamily: FONT_BODY, fontSize: 15, fontWeight: active ? 600 : 500, color: active ? C.cacao : C.inkSoft, background: "transparent", border: "none", borderBottom: active ? `3px solid ${C.caramel}` : "3px solid transparent", marginBottom: -1, cursor: "pointer", padding: "8px 16px" }}>
+              {t.label}{t.id === "lijst" && aantal > 0 && <span style={{ marginLeft: 6, fontSize: 12, color: C.caramel, fontWeight: 700 }}>{aantal}</span>}
+            </button>
+          );
+        })}
+      </nav>
+    </header>
+  );
+}
+
+function PoedelMark() {
+  return (
+    <div style={{ width: 48, height: 48, borderRadius: 16, background: C.surface, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+      <svg width="30" height="30" viewBox="0 0 32 32" fill="none">
+        <circle cx="9" cy="9" r="5" fill={C.caramelSoft} />
+        <circle cx="23" cy="9" r="5" fill={C.caramelSoft} />
+        <circle cx="16" cy="20" r="9" fill={C.cacaoSoft} />
+        <circle cx="13" cy="18" r="1.6" fill={C.paper} />
+        <circle cx="19" cy="18" r="1.6" fill={C.paper} />
+        <circle cx="16" cy="22.5" r="1.4" fill={C.cacao} />
+      </svg>
+    </div>
+  );
+}
+
+function ZoekenView({ zoekterm, setZoekterm }) {
+  const chips = ["toy poedel", "dwergpoedel", "mini poedel", "bruin", "abrikoos", "rood", "pup", "puppy"];
+  const toggle = (w) => {
+    const parts = zoekterm.split(/\s+/).filter(Boolean);
+    if (parts.includes(w)) setZoekterm(parts.filter((p) => p !== w).join(" "));
+    else setZoekterm([...parts, w].join(" "));
+  };
+  const actief = (w) => zoekterm.split(/\s+/).includes(w);
+  return (
+    <div>
+      <Card>
+        <Eyebrow>Wat zoeken we</Eyebrow>
+        <input value={zoekterm} onChange={(e) => setZoekterm(e.target.value)} placeholder="bijv. toy poedel bruin" style={inputStyle} />
+        <div className="flex flex-wrap gap-2 mt-3">
+          {chips.map((w) => (
+            <button key={w} onClick={() => toggle(w)} style={{ fontSize: 13, borderRadius: 999, cursor: "pointer", border: `1px solid ${actief(w) ? C.caramel : C.line}`, background: actief(w) ? C.caramel : C.card, color: actief(w) ? "#fff" : C.inkSoft, fontWeight: 500, padding: "4px 12px" }}>
+              {actief(w) ? "− " : "+ "}{w}
+            </button>
+          ))}
+        </div>
+        <p style={{ color: C.inkSoft, fontSize: 13, marginTop: 12, marginBottom: 0 }}>Tik op een plek hieronder om daar direct met deze zoekopdracht te zoeken. Doe dit elke dag even — nieuwe pups verschijnen meestal bovenaan.</p>
+      </Card>
+      <SectionTitle>Waar wil je zoeken?</SectionTitle>
+      <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))" }}>
+        {PLATFORMS.map((p) => (
+          <a key={p.id} className="platform" href={p.url(zoekterm)} target="_blank" rel="noopener noreferrer"
+            style={{ display: "block", textDecoration: "none", background: C.card, border: `1px solid ${p.betrouwbaar ? C.green : C.line}`, borderRadius: 16, padding: 16 }}>
+            <div className="flex items-center justify-between mb-1">
+              <span style={{ fontFamily: FONT_DISPLAY, fontWeight: 600, fontSize: 18, color: C.cacao }}>{p.naam}</span>
+              {p.betrouwbaar && <span style={{ fontSize: 11, fontWeight: 700, color: C.green, background: C.greenBg, padding: "2px 8px", borderRadius: 999 }}>Betrouwbaar</span>}
+            </div>
+            <p style={{ color: C.inkSoft, fontSize: 13, lineHeight: 1.4, marginBottom: 12, marginTop: 4 }}>{p.omschrijving}</p>
+            <span style={{ color: C.caramel, fontWeight: 600, fontSize: 14 }}>Open zoekopdracht →</span>
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LijstView({ items, onAdd, onEdit, onDelete, onStatus, naarZoeken }) {
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-4">
+        <p style={{ color: C.inkSoft, fontSize: 14, margin: 0 }}>
+          {items.length === 0 ? "Nog geen pups bewaard" : `${items.length} ${items.length === 1 ? "pup" : "pups"} bewaard · gesorteerd op betrouwbaarheid`}
+        </p>
+        <button onClick={onAdd} style={primaryBtn}>+ Pup toevoegen</button>
+      </div>
+      {items.length === 0 ? (
+        <Card>
+          <div style={{ textAlign: "center", padding: "16px 8px" }}>
+            <div style={{ display: "flex", justifyContent: "center" }}><PoedelMark /></div>
+            <h3 style={{ fontFamily: FONT_DISPLAY, fontSize: 20, color: C.cacao, margin: "12px 0 6px" }}>Hier komt je lijst</h3>
+            <p style={{ color: C.inkSoft, fontSize: 14, maxWidth: 380, margin: "0 auto 16px" }}>Kom je online een leuke pup tegen? Voeg 'm hier toe met de prijs en de link. De app rekent meteen uit hoe betrouwbaar het aanbod lijkt.</p>
+            <div className="flex gap-2" style={{ justifyContent: "center" }}>
+              <button onClick={onAdd} style={primaryBtn}>+ Pup toevoegen</button>
+              <button onClick={naarZoeken} style={ghostBtn}>Eerst zoeken</button>
+            </div>
+          </div>
+        </Card>
+      ) : (
+        <div className="grid gap-3">
+          {items.map((it) => <ListingCard key={it.id} it={it} onEdit={onEdit} onDelete={onDelete} onStatus={onStatus} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ListingCard({ it, onEdit, onDelete, onStatus }) {
+  const sl = scoreLabel(it.score ?? 50);
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, padding: 16 }}>
+      <div className="flex items-start justify-between gap-3">
+        <div style={{ minWidth: 0 }}>
+          <h3 style={{ fontFamily: FONT_DISPLAY, fontWeight: 600, fontSize: 19, color: C.cacao, lineHeight: 1.15, margin: 0 }}>{it.titel || "Naamloze pup"}</h3>
+          <p style={{ color: C.inkSoft, fontSize: 13, marginTop: 3, marginBottom: 0 }}>{[it.bron, it.plaats, it.prijs].filter(Boolean).join(" · ") || "Geen details"}</p>
+        </div>
+        <ScoreRing score={it.score ?? 50} label={sl} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2 mt-3">
+        <select value={it.status || "Interessant"} onChange={(e) => onStatus(it.id, e.target.value)} style={{ ...inputStyle, padding: "6px 10px", fontSize: 13, width: "auto", borderRadius: 999 }}>
+          {STATUSSEN.map((s) => <option key={s}>{s}</option>)}
+        </select>
+        {it.link && <a href={it.link} target="_blank" rel="noopener noreferrer" style={{ ...ghostBtn, padding: "6px 12px", fontSize: 13, textDecoration: "none", display: "inline-block" }}>Open aanbod →</a>}
+        <button onClick={() => setOpen((o) => !o)} style={{ ...ghostBtn, padding: "6px 12px", fontSize: 13 }}>{open ? "Minder" : "Details"}</button>
+        <button onClick={() => onEdit(it)} style={{ ...ghostBtn, padding: "6px 12px", fontSize: 13 }}>Wijzig</button>
+        <button onClick={() => { if (confirm("Deze pup uit de lijst verwijderen?")) onDelete(it.id); }} style={{ background: "transparent", border: "none", color: C.red, fontSize: 13, cursor: "pointer", fontWeight: 500 }}>Verwijder</button>
+      </div>
+      {open && (
+        <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid ${C.line}` }}>
+          {it.notities && <p style={{ fontSize: 14, color: C.ink, marginBottom: 10, marginTop: 0 }}>{it.notities}</p>}
+          <div className="grid gap-3" style={{ gridTemplateColumns: "1fr 1fr" }}>
+            <FlagList titel="Pluspunten" kleur={C.green} ids={it.green || []} bron={GROEN} />
+            <FlagList titel="Let op" kleur={C.red} ids={it.red || []} bron={ROOD} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FlagList({ titel, kleur, ids, bron }) {
+  const items = bron.filter((b) => ids.includes(b.id));
+  return (
+    <div>
+      <p style={{ fontSize: 12, fontWeight: 700, color: kleur, textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 6, marginTop: 0 }}>{titel}</p>
+      {items.length === 0 ? <p style={{ fontSize: 13, color: C.inkSoft, margin: 0 }}>—</p> : (
+        <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
+          {items.map((b) => (
+            <li key={b.id} style={{ fontSize: 13, color: C.ink, marginBottom: 4, paddingLeft: 16, position: "relative" }}>
+              <span style={{ position: "absolute", left: 0, color: kleur }}>•</span>{b.label}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function ScoreRing({ score, label }) {
+  const r = 22, circ = 2 * Math.PI * r;
+  const dash = (score / 100) * circ;
+  return (
+    <div style={{ textAlign: "center", flexShrink: 0 }}>
+      <div style={{ position: "relative", width: 56, height: 56 }}>
+        <svg width="56" height="56">
+          <circle cx="28" cy="28" r={r} fill="none" stroke={C.line} strokeWidth="6" />
+          <circle cx="28" cy="28" r={r} fill="none" stroke={label.c} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${dash} ${circ}`} transform="rotate(-90 28 28)" />
+        </svg>
+        <span style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 16, color: label.c }}>{score}</span>
+      </div>
+      <span style={{ fontSize: 11, fontWeight: 700, color: label.c }}>{label.t}</span>
+    </div>
+  );
+}
+
+function ItemForm({ initial, onSave, onClose }) {
+  const [titel, setTitel] = useState(initial?.titel || "");
+  const [bron, setBron] = useState(initial?.bron || "");
+  const [prijs, setPrijs] = useState(initial?.prijs || "");
+  const [plaats, setPlaats] = useState(initial?.plaats || "");
+  const [link, setLink] = useState(initial?.link || "");
+  const [notities, setNotities] = useState(initial?.notities || "");
+  const [green, setGreen] = useState(initial?.green || []);
+  const [red, setRed] = useState(initial?.red || []);
+  const score = berekenScore(green, red);
+  const sl = scoreLabel(score);
+  const toggle = (set, arr, id) => set(arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]);
+  const bewaar = () => onSave({
+    id: initial?.id || uid(), titel: titel.trim(), bron: bron.trim(), prijs: prijs.trim(),
+    plaats: plaats.trim(), link: link.trim(), notities: notities.trim(),
+    green, red, score, status: initial?.status || "Interessant", createdAt: initial?.createdAt || Date.now(),
+  });
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(53,42,34,0.45)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: 16, overflowY: "auto", zIndex: 50 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: C.paper, borderRadius: 20, width: "100%", maxWidth: 620, padding: 22, margin: "24px 0" }}>
+        <div className="flex items-center justify-between mb-4">
+          <h2 style={{ fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 600, color: C.cacao, margin: 0 }}>{initial ? "Pup wijzigen" : "Pup toevoegen"}</h2>
+          <button onClick={onClose} style={{ background: "transparent", border: "none", fontSize: 24, color: C.inkSoft, cursor: "pointer", lineHeight: 1 }}>×</button>
+        </div>
+        <Label>Titel / omschrijving</Label>
+        <input value={titel} onChange={(e) => setTitel(e.target.value)} placeholder="bijv. Bruine toy poedel reu, 9 weken" style={inputStyle} />
+        <div className="grid gap-3 mt-3" style={{ gridTemplateColumns: "1fr 1fr" }}>
+          <div><Label>Waar gevonden</Label><input value={bron} onChange={(e) => setBron(e.target.value)} placeholder="Marktplaats" style={inputStyle} /></div>
+          <div><Label>Prijs</Label><input value={prijs} onChange={(e) => setPrijs(e.target.value)} placeholder="€ 1.200" style={inputStyle} /></div>
+          <div><Label>Plaats</Label><input value={plaats} onChange={(e) => setPlaats(e.target.value)} placeholder="Arnhem" style={inputStyle} /></div>
+          <div><Label>Link</Label><input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://…" style={inputStyle} /></div>
+        </div>
+        <div className="mt-3"><Label>Notities</Label></div>
+        <textarea value={notities} onChange={(e) => setNotities(e.target.value)} rows={2} placeholder="bijv. fokker teruggebeld, kennel ziet er netjes uit" style={{ ...inputStyle, resize: "vertical" }} />
+        <div style={{ marginTop: 18, padding: 16, background: sl.bg, borderRadius: 14, display: "flex", alignItems: "center", gap: 14 }}>
+          <ScoreRing score={score} label={sl} />
+          <div>
+            <p style={{ fontWeight: 700, color: sl.c, fontSize: 16, margin: 0 }}>{sl.t}</p>
+            <p style={{ fontSize: 13, color: C.ink, margin: "4px 0 0" }}>Vink hieronder aan wat klopt. Hoe hoger de score, hoe veiliger het aanbod lijkt.</p>
+          </div>
+        </div>
+        <div className="grid gap-4 mt-4">
+          <CheckGroup titel="Pluspunten" kleur={C.green} items={GROEN} actief={green} onToggle={(id) => toggle(setGreen, green, id)} />
+          <CheckGroup titel="Waarschuwingen" kleur={C.red} items={ROOD} actief={red} onToggle={(id) => toggle(setRed, red, id)} />
+        </div>
+        <div className="flex gap-2 mt-5">
+          <button onClick={bewaar} style={{ ...primaryBtn, flex: 1 }}>Bewaren in lijst</button>
+          <button onClick={onClose} style={ghostBtn}>Annuleren</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CheckGroup({ titel, kleur, items, actief, onToggle }) {
+  return (
+    <div>
+      <p style={{ fontSize: 12, fontWeight: 700, color: kleur, textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 8, marginTop: 0 }}>{titel}</p>
+      <div className="grid gap-2">
+        {items.map((it) => {
+          const on = actief.includes(it.id);
+          return (
+            <button key={it.id} onClick={() => onToggle(it.id)} className="flex items-center gap-3"
+              style={{ textAlign: "left", borderRadius: 12, cursor: "pointer", background: on ? C.card : "transparent", border: `1px solid ${on ? kleur : C.line}`, padding: "8px 12px" }}>
+              <span style={{ width: 20, height: 20, borderRadius: 6, flexShrink: 0, border: `2px solid ${on ? kleur : C.inkSoft}`, background: on ? kleur : "transparent", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 700 }}>{on ? "✓" : ""}</span>
+              <span style={{ fontSize: 14, color: C.ink }}>{it.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function TipsView() {
+  const alarmbellen = [
+    "Prijs te mooi om waar te zijn (een echte toy poedel met papieren kost al gauw meer dan €1.000).",
+    "Aanbetaling of Tikkie gevraagd vóór je de pup hebt gezien.",
+    "Verkoper biedt veel verschillende rassen tegelijk aan — teken van broodfok.",
+    "Geen chip, geen entingen, geen dierenpaspoort.",
+    "Druk om snel te beslissen (\"er zijn meer geïnteresseerden\").",
+    "Vage locatie of de moeder zit \"toevallig\" in het buitenland.",
+  ];
+  const normaal = [
+    "Een pup mag pas vanaf 8 weken mee naar huis (wettelijk verplicht in Nederland).",
+    "De pup is gechipt en geregistreerd, en heeft een dierenpaspoort met entingen.",
+    "Stamboom (NHSB) is een sterk teken, al fokken niet alle goede fokkers ermee.",
+    "Controleer de recensies van de verkoper en zoek de naam/kennel op via Google.",
+    "Vraag gerust naar een gezondheidsverklaring van de dierenarts.",
+  ];
+  return (
+    <div className="grid gap-3">
+      <Card>
+        <Eyebrow>De gouden regel</Eyebrow>
+        <p style={{ fontFamily: FONT_DISPLAY, fontSize: 20, color: C.cacao, lineHeight: 1.3, marginBottom: 8, marginTop: 0 }}>Bezoek de pup altijd thuis bij de fokker, samen met de moederhond.</p>
+        <p style={{ color: C.inkSoft, fontSize: 14, margin: 0 }}>Een betrouwbare verkoper vindt dit nooit een probleem. Wil iemand alleen verzenden of vooraf geld? Stop dan.</p>
+      </Card>
+      <Card>
+        <Eyebrow style={{ color: C.red }}>Alarmbellen</Eyebrow>
+        <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
+          {alarmbellen.map((t, i) => (
+            <li key={i} style={{ fontSize: 14, color: C.ink, marginBottom: 8, paddingLeft: 20, position: "relative" }}><span style={{ position: "absolute", left: 0, color: C.red, fontWeight: 700 }}>!</span>{t}</li>
+          ))}
+        </ul>
+      </Card>
+      <Card>
+        <Eyebrow style={{ color: C.green }}>Wat hoort er gewoon bij</Eyebrow>
+        <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
+          {normaal.map((t, i) => (
+            <li key={i} style={{ fontSize: 14, color: C.ink, marginBottom: 8, paddingLeft: 20, position: "relative" }}><span style={{ position: "absolute", left: 0, color: C.green, fontWeight: 700 }}>✓</span>{t}</li>
+          ))}
+        </ul>
+      </Card>
+      <Card>
+        <Eyebrow>Meest betrouwbare startpunten</Eyebrow>
+        <p style={{ color: C.inkSoft, fontSize: 14, marginBottom: 10, marginTop: 0 }}>Wil je het zekere voor het onzekere? Begin bij erkende fokkers:</p>
+        <div className="grid gap-2">
+          <a href="https://www.houdenvanhonden.nl/een-hond-in-huis/een-pup-of-volwassen-hond/een-pup-kopen/" target="_blank" rel="noopener noreferrer" style={{ ...ghostBtn, textDecoration: "none", display: "block", textAlign: "left" }}>Raad van Beheer — een pup kopen →</a>
+          <a href={`https://www.google.com/search?q=${term2("toy poedel fokker nederlandse poedelclub")}`} target="_blank" rel="noopener noreferrer" style={{ ...ghostBtn, textDecoration: "none", display: "block", textAlign: "left" }}>Nederlandse Poedelclub — fokkers →</a>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function Card({ children }) { return <div style={{ background: C.card, border: `1px solid ${C.line}`, borderRadius: 16, padding: 18, marginBottom: 16 }}>{children}</div>; }
+function SectionTitle({ children }) { return <h2 style={{ fontFamily: FONT_DISPLAY, fontSize: 18, fontWeight: 600, color: C.cacao, margin: "4px 0 12px" }}>{children}</h2>; }
+function Eyebrow({ children, style }) { return <p style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: C.caramel, marginBottom: 8, marginTop: 0, ...style }}>{children}</p>; }
+function Label({ children }) { return <label style={{ display: "block", fontSize: 13, fontWeight: 600, color: C.inkSoft, marginBottom: 5 }}>{children}</label>; }
+
+const inputStyle = { width: "100%", padding: "10px 12px", borderRadius: 10, border: `1px solid ${C.line}`, background: C.card, color: C.ink, fontSize: 15, fontFamily: FONT_BODY, outline: "none", boxSizing: "border-box" };
+const primaryBtn = { background: C.cacao, color: "#fff", border: "none", borderRadius: 999, padding: "10px 18px", fontSize: 15, fontWeight: 600, cursor: "pointer", fontFamily: FONT_BODY };
+const ghostBtn = { background: C.card, color: C.cacao, border: `1px solid ${C.line}`, borderRadius: 999, padding: "10px 16px", fontSize: 15, fontWeight: 600, cursor: "pointer", fontFamily: FONT_BODY };
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
